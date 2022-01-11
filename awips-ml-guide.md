@@ -31,9 +31,9 @@ docker-compose up
 ## Customization<a name="tc_custom"></a>
 awips-ml provides several interfaces for users to customize the data pre/post-processing within the `processc` container. These interfaces are found in the `/usr/` folder and there functionality is described below:
 - environment.yml: This is an environment.yml file that users can use to include their own custom conda environment within the container.
-- preproc.py: This is a custom pre-processing script that is invoked each time a new file is downloaded into the `processc` container prior. This script takes in the transmitted netCDF file from the EDEX server and expects the output 
-- postproc.py
-- custom_processc_script.sh
+- preproc.py: This is a custom pre-processing script that is invoked each time a new file is downloaded into the `processc` container prior. This script takes the numpy array from the transmitted netCDF file and corresponding variable. The output of this script should be a numpy array that matches the expected input dimensions of the tensorflow model hosted in `tfc`.
+- postproc.py: This is a custom post-processing script that is invoked each time model output is returned from the `tfc` container machine learning model. This script takes the outputted numpy array from the machine learning model. The output of this script should be a numpy array  with dimensions that match the original netCDF file downloaded from the EDEX container.
+- custom_processc_script.sh: This is a bash script that allows users to include their own custom bash scripts to modify the `processc` container to accommodate their data processing workflows. 
 
 ## Configuration<a name="tc_config"></a>
 awips-ml is composed of three containers and some other directories which are all configurable according to user needs.
