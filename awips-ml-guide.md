@@ -1,5 +1,7 @@
-# Wiki Table of Contents
+# awips-ml Wiki
+This wiki contains information about using awips-ml.
 - [Interacting with the Containers](#tc_interact)
+- [User Customization](#tc_custom)
 - [Modifying the Containers](#tc_modify)
 - [Configuration](#tc_config)
 - [Troubleshooting](#tc_troubleshooting)
@@ -26,6 +28,12 @@ docker-compose build
 docker-compose up
 ```
 
+## Customization<a name="tc_custom"></a>
+awips-ml provides several interfaces for users to customize the data pre/post-processing within the `processc` container. These interfaces are found in the `/usr/` folder and there functionality is described below:
+- environment.yml: This is an environment.yml file that users can use to include their own custom conda environment within the container.
+- preproc.py: This is a custom pre-processing script that is invoked each time a new file is downloaded into the `processc` container prior. This script takes in the transmitted netCDF file from the EDEX server and expects the output 
+- postproc.py
+- custom_processc_script.sh
 
 ## Configuration<a name="tc_config"></a>
 awips-ml is composed of three containers and some other directories which are all configurable according to user needs.
@@ -109,6 +117,19 @@ Within this log file, you should see something similar to:
 ```
 If you do not see a message like this, that means that whatever upstream LDM specified in the `ldmd.conf` file is rejecting your requests. Generally this means your IP address is being rejected. Contact the upstream LDM administrator for more information. In the case of Unidata LDM's, your IP address needs to be associated with a `.edu` domain.
 
+If the above conditions are true, try entering the container and running `edex status`. If the output looks like: 
+```
+[edex status]
+ postgres    :: running :: pid 188
+ pypies      :: running :: pid 268
+ qpid        :: running :: pid 305
+ EDEXingest  :: running :: pid 777 1906
+ EDEXgrib    :: not running
+ EDEXrequest :: running :: pid 739 1919
+ ldmadmin    :: not running
+```
+This could be indicative that the container was not shut down properly before being restarted. In this case, bring down the container (`docker-compose down`), delete any stored data (`docker system prune`), and then rebuild/relaunch the container (`docker-compose build && docker-compose up`). 
+
 ##### My containers keep crashing
 Generally it is convenient to launch a container in detached mode (`docker-compose up -d`), however this means that you can't see the output of the container. If your container is crashing it can be convenient to launch the container normally (`docker-compose up`) and view the output (especially for the `processc`/`tfc` containers).
 
@@ -123,6 +144,9 @@ If your data has been successfully transformed in your machine learning model an
 - macOS: `/Users/[username]/Library/caveData`
 - Linux: `/home/[username]/caveData`
 - Windows: `C:\Users\[username]\caveData`
+
+##### `docker-compose` error: Failed to mount cgroup at /sys/fs/cgroup/systemd: Operation not permitted
+This occurs if you are using a docker version >v4.3.0 which introduced a breaking change for awips-ml. awips-ml uses centos7 with no current plans to upgrade to centos8. Docker versions <v4.3.0 should work and awips-ml was developed using Docker v3.5.2. Downgrading to different Docker versions is possible by going to their website; the downgrade link to Docker v3.5.2 is [here](https://docs.docker.com/desktop/mac/release-notes/3.x/#docker-desktop-352). 
 
 ##### Stuff just doesn't work
 File an issue (ideally with a link to your forked `awips-ml` repository). Useful places to look for logs within the `edexc` container are:
