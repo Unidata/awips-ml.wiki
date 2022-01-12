@@ -52,3 +52,35 @@ This code is a low-level wrapper around the pygcdm library. `container_servers.p
 
 ### `trigger.py`
 This code is a small convenience function that is invoked by the `edexc` container to send a message containing the file path of the newly ingested data when a new file is ingested via EDEX. `processc` has this trigger functionality implemented in the `ProcessContainerServer` class. The reason it is broken out for `edexc` is because any trigger event occurs via the EDEX server calling the `EXEC` command (described previously) when a new file is ingested.
+
+## Docker Specific Stuff
+This section describes the nuances of the specific containers including a discussion of the `Dockerfile`'s. Discussion of what is going on in the `docker-compose.yml` file is also provided.
+
+### `docker-compose.yml`
+This file is generally pretty simple to understand. At a high level, this launches all three awips-ml containers by collating all the individual run instructions. Theoretically each container could be launched independently via a `docker run` command with lots of options; the `docker-compose` command abstracts the need for this into one file. Reference the [docker-compose documentation](https://docs.docker.com/compose/compose-file/compose-file-v3/) for general information, specific nuances in this file are:
+- `edexc` must be started with the `privileged: true` flag because it uses systemd as it's init process as a byproduct of basically running centos in a container (necessary for running EDEX). Certain systemd functionality does not work without this flag meaning awips-ml will not work without this flag. Additionally, as discussed in the troubleshooting guide, Docker versions >3.5.2 may not work due to breaking changes that were introduced by Docker.
+- The `command` function is provides the starting command for each of the containers:
+    - `edexc` uses `command: ["/usr/sbin/init"]` which kicks off systemd as PID 1. More discussion of awips-ml specific systemd functionality is provided below.
+    - `processc` uses `command: python server/container_servers.py process_container` which starts the `server/container_servers.py` function using the `process_container` argument. This basically starts listening for pygcdm or trigger requests and runs indefinitely.
+    - `tfc` uses `command: tensorflow_model_server  --port=8500 --rest_api_port=8501  --model_name=model --model_base_path=/models/model` which starts hosting the specified TensorFlow model on the specified ports.
+
+### `edexc`
+This is the most complex docker container in awips-ml. The `Dockerfile` does several things, listed below in approximate order:
+1. Install an EDEX server into the container
+2. Install conda into the container
+3. Creates a conda environment with the necessary dependencies. This conda environment is used to run `server/container_server.py edex_container`; the reason the default container python executable is not used is to avoid conflicts because the EDEX server relies on python 2 but pygcdm requires python 3.
+4. Modify EDEX config files (described in the user guide)
+5. Setup the container to run systemd in the container
+6. Copy in the awips-ml specifc systemd init service files
+7. Clean up the container
+
+Besides the config files found in `/edexc/etc/conf/` which are discussed in the awips-ml user guide, the other config files are systemd specific and can be found in `edexc/etc/systemd/`. The EDEX install script (`awips_install.sh`) relies on having centos7 as the operating system and no workaround was found to emulate centos7 in a container without including systemd. As such, systemd is leveraged to launch some services on init; running systemd in a container is generally frowned up in Docker but no other workaround was discovered. These service files are:
+- `edex_start.service`: This is an init service that starts the EDEX server by calling `/usr/bin/edex start`. 
+- `listener_start.service`: This is an init service that starts the `server/container_servers.py edex_container` function and listens/responds to triggers and pygcdm requests. 
+- `logger_redirect.service`: This is an init service that simply redirects stdout output from `listener_start.service` to a specific process that is viewable in the docker logs (this output is viewable as output from the `docker-compose up` command). 
+
+### `tfc`
+This is a simple container that just starts from the TensorFlow model serving development image and deploys a model. See the usage guide for how to specify a non-dummy model. The `build_dummy_model.py` script is intended as a place holder to cut down on repo size instead of having a saved model.
+
+### `processc`
+This is another simple container that installs the dependencies for the `server/container_servers.py` code and also installs conda so that users can use their own custom conda environment. Additionally it runs any custom shell script defined by the user. Launching `server/container_servers.py process_container` is handled by the `docker-compose.yml` file.
