@@ -43,7 +43,12 @@ The `processc` networking with `tfc` is much less complex than with `edexc`. It 
 This folder is the "bread and butter" of awips-ml and is the location where the networking and processing code lives. When `docker-compose` starts the containers and docker network, it also starts these functions within the appropriate containers. There are three files in this folder which are discussed in this section.
 
 ### `container_servers.py`
+This code is what allows `edexc` and `processc` to listen for and respond to data requests via pygcdm. The code contains a `BaseServer` task which implements the low level grpc and trigger functionality. `ProcessContainerServer` and `EDEXContainerServer` inherit from the `BaseServer` class and implement container specific functionality. 
+
+Both classes read from the `usr/config.yaml` file when instantiated and use it's contents for deciding which ports to request/respond on etc. Networking is generally implemented using asynchronous python built-ins where possible to allow for `edexc` and `processc` to theoretically be deployed on different machines. 
 
 ### `grpc_api.py`
+This code is a low-level wrapper around the pygcdm library. `container_servers.py` imports this code and uses it for making header/data requests and sending header/data responses. 
 
 ### `trigger.py`
+This code is a small convenience function that is invoked by the `edexc` container to send a message containing the file path of the newly ingested data when a new file is ingested via EDEX. `processc` has this trigger functionality implemented in the `ProcessContainerServer` class. The reason it is broken out for `edexc` is because any trigger event occurs via the EDEX server calling the `EXEC` command (described previously) when a new file is ingested.
