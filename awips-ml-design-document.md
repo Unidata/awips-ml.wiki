@@ -1,12 +1,9 @@
 # awips-ml Design Document
-This document provides a high level overview of how awips-ml works internally. 
-
-## Architecture
-This section describes the architecture of awips-ml - see diagram below for visual description of how it works. 
+This document provides a high level overview of how awips-ml works internally. See diagram below for visual description of how it works. 
 
 ![](https://github.com/rmcsqrd/awips-ml/blob/main/aux/architecture.png)
 
-### Container Overview
+## Container Overview
 awips-ml is composed of three different docker containers described below. The quickstart and [awips-ml guide](https://github.com/rmcsqrd/awips-ml/wiki/awips-ml-guide) describe how to run the containers using `docker-compose`. The three containers are:
 - __edexc__: This is a containerized [EDEX server](http://unidata.github.io/awips2/install/install-edex/). This container ingests data from an upstream [LDM](https://www.unidata.ucar.edu/software/ldm/). This container also is responsible for responding to requests from [CAVE](http://unidata.github.io/awips2/install/install-cave/). When new data is ingested from the upstream LDM, this container is responsible for transmitting the file via [pygcdm](https://github.com/rmcsqrd/pygcdm) to the `processc` container. Additionally, when transformed data is available in the `processc` container, the `edexc` container is responsible for receiving it via pygcdm.
 
@@ -14,10 +11,21 @@ awips-ml is composed of three different docker containers described below. The q
 
 - __tfc__: This container is responsible for hosting the machine learning model. It is based on the TensorFlow provided [docker image](https://www.tensorflow.org/tfx/serving/docker). It receives numpy arrays from `processc` and returns the model outputted numpy arrays to the `processc` container using HTTP in both cases. 
 
-### Container Networking
+## Container Configuration
+Several user specific customization options are included for awips-ml. There are two primary locations:
+- `/usr/`: This folder has the most forward facing customization options that include pre/post-processing script locations and a location for user's to include their custom conda environment.yml file.
+- `/edexc/etc/conf/`: This folder contains EDEX specific configuration files. Modification of these files will change what sort of data is ingested from the upstream LDM and how the data is displayed in CAVE. EDEX specific customization questions should be sent to the AWIPS team at support-awips@unidata.ucar.edu. 
+
+Both locations and how to customize their contents are described in the [awips-ml usage guide](https://github.com/rmcsqrd/awips-ml/wiki/awips-ml-usage-guide#configuration). 
+
+## Container Networking
 This section describes how data is transferred between containers. Generally, awips-ml has two intra-container networking methods that need to be dealt with. The data transfer in/out of the `edexc` container is handled internally by the EDEX server. 
 
-#### `edexc` ⇄ `processc` networking
+For intra-container networking, `docker-compose` launches a docker network called `pygcdm-net` for all network communication. The ports that the containers communicate via are defined in `/usr/config.yaml`. Note that all ports/hostnames defined in this file are defined as opposites. Generally this file does not need to be changed unless something precludes using the default ports. The only exception to this is:
+- the `ml_model_location` field which specifies the ML model path. This is discussed in the usage guide.
+- the `variable_spec` field which specifies the netCDF variable to transfer via pygcdm.
+
+### `edexc` ⇄ `processc` networking
 Data is transferred between `edexc` and `processc` using [pygcdm](https://github.com/rmcsqrd/pygcdm) which is based on [gCDM](https://github.com/Unidata/netcdf-java/tree/develop/gcdm) which is the Java implementation of gRPC for the Common Data Model (more of this is discussed in the README for pygcdm). At a high level, this allows netCDF data to be transferred more efficiently than via HTTP. 
 
 pygcdm (and gCDM) is implemented such that the transaction is initiated by sending a request message to a server. The server then responds with a response message. As shown in the diagram above, `edexc` sends header/data requests to `processc` and receives header/data responses (and vice-versa).
@@ -28,7 +36,14 @@ Because response messages can only be sent in response to a request, this means 
 
 The mechanism for the `processc` trigger process is more simple. It asynchronously waits to pop data from the trigger queue, requests the data, sends it to `tfc` then sends the file path of the transformed data back to `tfc` immediately. It doesn't rely on any existing internals like `edexc` does so is a more simple implementation.
 
-#### `processc` ⇄ `tfc` networking
+### `processc` ⇄ `tfc` networking
+The `processc` networking with `tfc` is much less complex than with `edexc`. It transfers numpy arrays via HTTP to a specified port on the `tfc` container and receives the ML model output via HTTP. 
 
-### Configuration 
-BONE talk about server class
+## `/server/`
+This folder is the "bread and butter" of awips-ml and is the location where the networking and processing code lives. When `docker-compose` starts the containers and docker network, it also starts these functions within the appropriate containers. There are three files in this folder which are discussed in this section.
+
+### `container_servers.py`
+
+### `grpc_api.py`
+
+### `trigger.py`
