@@ -84,3 +84,10 @@ This is a simple container that just starts from the TensorFlow model serving de
 
 ### `processc`
 This is another simple container that installs the dependencies for the `server/container_servers.py` code and also installs conda so that users can use their own custom conda environment. Additionally it runs any custom shell script defined by the user. Launching `server/container_servers.py process_container` is handled by the `docker-compose.yml` file.
+
+## Known Issues
+There is a lag between the startup of the LDM and the EDEX server within the `edexc` container; this means that data is downloaded from the upstream LDM but is not ingested into the EDEX server. Because the `server/container_servers.py` script starts instantly and the trigger messages are send upon download from the LDM, this means that `edexc` will try to ingest data (using `/awips2/ldm/dev/notifyAWIPS2-unidata.py`) before the EDEX server is running - these attempts result in an error until the EDEX is started. 
+
+The [edex_queue branch](https://github.com/rmcsqrd/awips-ml/tree/edexc_queue) attempts to create a queue system so that any files downloaded from the LDM prior to EDEX being fully operational are queued up then ingested once the EDEX is started. The way it does this is [checking the EDEX logs to see if it is started](https://github.com/rmcsqrd/awips-ml/blob/edexc_queue/server/container_servers.py#L275-L300). Unfortunately, this causes the ingestion into EDEX to fail. The failure can be checked by running `grep nc4 /awips2/edex/logs/*` within the `edexc` container. If files are being successfully ingested, the log files should show `INFO` messages; if ingestion is failing they will show `WARN` messages.
+
+Discussion with the AWIPS team seems to indicate that EDEX thinks the files being sent for ingestion have already been ingested (done by comparing the metadata of previously ingested files and the current file). I think this may be related to how docker is cacheing data between container starts, however I am unsure. Removing the queuing functionality in the edex_queue branch makes the problem go away. 
