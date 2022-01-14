@@ -21,7 +21,7 @@ Both locations and how to customize their contents are described in the [awips-m
 ## Container Networking
 This section describes how data is transferred between containers. Generally, awips-ml has two intra-container networking methods that need to be dealt with. The data transfer in/out of the `edexc` container is handled internally by the EDEX server. 
 
-For intra-container networking, `docker-compose` launches a docker network called `pygcdm-net` for all network communication. The ports that the containers communicate via are defined in `/usr/config.yaml`. Note that all ports/hostnames defined in this file are defined as opposites. Generally this file does not need to be changed unless something precludes using the default ports. The only exception to this is:
+For intra-container networking, `docker-compose` launches a docker network called `awipsml-net` for all network communication. The ports that the containers communicate via are defined in `/usr/config.yaml`. Note that all ports/hostnames defined in this file are defined as opposites. Generally this file does not need to be changed unless something precludes using the default ports. The only exception to this is:
 - the `ml_model_location` field which specifies the ML model path. This is discussed in the usage guide.
 - the `variable_spec` field which specifies the netCDF variable to transfer via pygcdm.
 
