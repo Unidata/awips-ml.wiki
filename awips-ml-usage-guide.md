@@ -43,6 +43,14 @@ awips-ml also offers two ways for user's to customize the machine learning model
 
 More instructions on how to use this functionality is given in `tfc/Dockerfile`.
 
+Sometimes it is useful to expose the TensorFlow model for testing purposes. Currently awips-ml uses a [docker network](https://docs.docker.com/network/) for all intra-container networking. This means that no ports are visible outside of the docker network namespace by default. To expose the model ports in the `tfc` container, add this line to the `docker-compose.yml` file under the `tf` section:
+```
+ports:
+  - 8500:8500
+  - 8501:8501
+```
+This will allow users to send data from the host OS (outside of the docker network namespace) over these ports: `8500` for the REST API, `8501` for gRPC. awips-ml uses the REST API. 
+
 ## Configuration<a name="tc_config"></a>
 awips-ml is composed of three containers and some other directories which are all configurable according to user needs.
 - `edexc`: this is the container that runs the actual EDEX server.
