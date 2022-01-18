@@ -92,7 +92,11 @@ Use this filename to change the hostname:
 ```
 <hostname>[name].docker</hostname>
 ```
-
+Additionally, the line
+```
+<time-offset>0</time-offset>
+```
+has a different value than the default (3600, more information [here](https://www.unidata.ucar.edu/software/ldm/ldm-current/basics/LDM-registry.html) because it was causing inconsistent behavior for EDEX file ingestion. 
 #### tfc
 The `tfc` container is designed to be lightweight in the sense that users only need to point to the location of their trained model. Users can do this by modifying `tfc/Dockerfile`:
 ```
