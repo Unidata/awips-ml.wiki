@@ -1,5 +1,5 @@
 # awips-ml Design Document
-This document provides a high level overview of how awips-ml works internally. See diagram below for visual description of how it works. 
+This document is targeted at developers and provides an overview of how awips-ml works internally. See diagram below for visual description of how it works. 
 
 ![](https://github.com/rmcsqrd/awips-ml/blob/main/aux/architecture.png)
 
