@@ -95,7 +95,17 @@ The [edex_queue branch](https://github.com/rmcsqrd/awips-ml/tree/edexc_queue) at
 This functionality can be implemented by merging the edex_queue branch into main once the Invalid Metadata issue is addressed by the AWIPS team.
 
 ### Invalid Metadata
-Sometimes during ingestion files will be downloaded from the LDM but not ingested into EDEX. Running `grep nc4 awips2/edex/logs/*` from within the `edexc` container will return a list of all ingestion attempts within the logs. Sometimes this will return `WARN ... No valid records were found in file`. Discussions with the AWIPS team indicate that the rate of ingestion within EDEX is quick enough to have overlapping time stamps which results in two duplicate records being generated in the `satellite_spatial` database. These records can be viewed by the following steps within the `edexc` container: `psql -U awips -c "SELECT * FROM satellite_spatial;" metadata`. 
+Sometimes during ingestion files will be downloaded from the LDM but not ingested into EDEX. Running `grep nc4 awips2/edex/logs/*` from within the `edexc` container will return a list of all ingestion attempts within the logs. Sometimes this will return `WARN ... No valid records were found in file`. Digging into the actual error, it shows:
+```
+Caused by: org.hibernate.NonUniqueResultException: query did not return a unique result: 2
+    at org.hibernate.internal.AbstractQueryImpl.uniqueElement(AbstractQueryImpl.java:918) ~[hibernate-core-4.2.15.Final.jar:4.2.15.Final]
+    at org.hibernate.internal.CriteriaImpl.uniqueResult(CriteriaImpl.java:396) ~[hibernate-core-4.2.15.Final.jar:4.2.15.Final]
+    at com.raytheon.edex.plugin.satellite.dao.SatMapCoverageDao.query(SatMapCoverageDao.java:149) ~[com.raytheon.edex.plugin.satellite.jar:na]
+    at com.raytheon.edex.plugin.satellite.dao.SatMapCoverageDao.getOrCreateCoverage(SatMapCoverageDao.java:95) ~[com.raytheon.edex.plugin.satellite.jar:na]
+    at com.raytheon.uf.edex.plugin.goesr.geospatial.GoesrProjectionFactory.getCoverage(GoesrProjectionFactory.java:178) ~[com.raytheon.uf.edex.plugin.goesr.jar:na]
+    ... 53 common frames omitted
+```
+Which shows that the `query did not return a unique result`. Discussions with the AWIPS team indicate that the rate of ingestion within EDEX is quick enough to have overlapping time stamps which results in two duplicate records being generated in the `satellite_spatial` database. These records can be viewed by the following steps within the `edexc` container: `psql -U awips -c "SELECT * FROM satellite_spatial;" metadata`. 
 
 When EDEX finds these duplicate records it causes an error. Discussions with the AWIPS team indicate that this requires changes on the AWIPS side. A temporary fix has been added that goes in an modifies the SQL records to fix this error. These changes are:
 - `awips-ml/edexc/etc/systemd/psql_duplicate_remover.sh`: bash script that runs indefinitely to change the records to avoid the ingestion error
