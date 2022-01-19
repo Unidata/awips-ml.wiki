@@ -86,8 +86,24 @@ This is a simple container that just starts from the TensorFlow model serving de
 This is another simple container that installs the dependencies for the `server/container_servers.py` code and also installs conda so that users can use their own custom conda environment. Additionally it runs any custom shell script defined by the user. Launching `server/container_servers.py process_container` is handled by the `docker-compose.yml` file.
 
 ## Known Issues
+
+### `"Queue: \'external.dropbox\' not found"`
 There is a lag between the startup of the LDM and the EDEX server within the `edexc` container; this means that data is downloaded from the upstream LDM but is not ingested into the EDEX server. Because the `server/container_servers.py` script starts instantly and the trigger messages are send upon download from the LDM, this means that `edexc` will try to ingest data (using `/awips2/ldm/dev/notifyAWIPS2-unidata.py`) before the EDEX server is running - these attempts result in an error until the EDEX is started. 
 
 The [edex_queue branch](https://github.com/rmcsqrd/awips-ml/tree/edexc_queue) attempts to create a queue system so that any files downloaded from the LDM prior to EDEX being fully operational are queued up then ingested once the EDEX is started. The way it does this is [checking the EDEX logs to see if it is started](https://github.com/rmcsqrd/awips-ml/blob/edexc_queue/server/container_servers.py#L275-L300). Unfortunately, this causes the ingestion into EDEX to fail. The failure can be checked by running `grep nc4 /awips2/edex/logs/*` within the `edexc` container. If files are being successfully ingested, the log files should show `INFO` messages; if ingestion is failing they will show `WARN` messages.
 
-Discussion with the AWIPS team seems to indicate that EDEX thinks the files being sent for ingestion have already been ingested (done by comparing the metadata of previously ingested files and the current file). I think this may be related to how docker is cacheing data between container starts, however I am unsure. Removing the queuing functionality in the edex_queue branch makes the problem go away. 
+This functionality can be implemented by merging the edex_queue branch into main once the Invalid Metadata issue is addressed by the AWIPS team.
+
+### Invalid Metadata
+Sometimes during ingestion files will be downloaded from the LDM but not ingested into EDEX. Running `grep nc4 awips2/edex/logs/*` from within the `edexc` container will return a list of all ingestion attempts within the logs. Sometimes this will return `WARN ... No valid records were found in file`. Discussions with the AWIPS team indicate that the rate of ingestion within EDEX is quick enough to have overlapping time stamps which results in two duplicate records being generated in the `satellite_spatial` database. These records can be viewed by the following steps within the `edexc` container: `psql -U awips -c "SELECT * FROM satellite_spatial;" metadata`. 
+
+When EDEX finds these duplicate records it causes an error. Discussions with the AWIPS team indicate that this requires changes on the AWIPS side. A temporary fix has been added that goes in an modifies the SQL records to fix this error. These changes are:
+- `awips-ml/edexc/etc/systemd/psql_duplicate_remover.sh`: bash script that runs indefinitely to change the records to avoid the ingestion error
+- `awips-ml/edexc/etc/systemd/psql_duplicate_fix.service`: init service that starts the bash script
+- `awips-ml/edexc/Dockerfile`: the following lines in the Dockerfile include the init service and bash script:
+```
+COPY /edexc/etc/systemd/psql_duplicate_fix.service /etc/systemd/system/multi-user.target.wants/psql_duplicate_fix.service
+COPY /edexc/etc/systemd/psql_duplicate_remover.sh /psql_duplicate_remover.sh
+RUN chmod 777 /psql_duplicate_remover.sh
+```
+Currently the AWIPS team is looking into solutions on the AWIPS side. If those solutions are implemented, removing the two files listed above and the relevant lines of the Dockerfile will remove this temporary solution.
